@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Math Match Challenge</title>
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        text-align: center;
+        background: #f4f6f8;
+        overflow: hidden;
+        margin: 0;
+        touch-action: manipulation; /* Improves touch responsiveness */
+        user-select: none; /* Prevents text selection while tapping */
+        -webkit-user-select: none;
+    }
+    #app { transition: opacity .4s ease; padding-top: 60px; height: 100vh; box-sizing: border-box; }
+    .fade-out { opacity: 0; } .fade-in { opacity: 1; }
+
+    #progress-container { display: flex; justify-content: center; gap: 15px; margin-bottom: 20px; }
+    .dot { width: 20px; height: 20px; background: #ccc; border-radius: 50%; transition: 0.3s; }
+    .dot.active { background: #4c6ef5; box-shadow: 0 0 10px rgba(76, 110, 245, 0.5); }
+
+    #homeBtn {
+        position: fixed; top: 15px; left: 15px;
+        padding: 12px 18px; font-size: 16px;
+        background: rgba(255,255,255,0.8);
+        color: #333; border: 1px solid rgba(0,0,0,0.1);
+        border-radius: 12px; backdrop-filter: blur(8px);
+        cursor: pointer; z-index: 999;
+    }
+
+    /* Grid layout optimized for iPad/Tablets */
+    .grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 15px;
+        max-width: 600px;
+        margin: 25px auto;
+        padding: 0 20px;
+    }
+    
+    .card {
+        aspect-ratio: 4/5; /* Maintains shape across devices */
+        perspective: 1000px;
+        cursor: pointer;
+    }
+    
+    .inner { position: relative; width: 100%; height: 100%; transition: transform .5s; transform-style: preserve-3d; }
+    .flipped { transform: rotateY(180deg); }
+    .front, .back {
+        position: absolute; width: 100%; height: 100%;
+        backface-visibility: hidden; border-radius: 12px;
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 4px 10px rgba(0,0,0,.1);
+    }
+    .front { background: #fff; transform: rotateY(180deg); font-size: 1.5rem; font-weight: bold; }
+    .back { background: #4c6ef5; color: #fff; font-size: 2.5rem; }
+
+    /* Modifier Card Pulsing */
+    .modifier-card .back { background: #f1c40f !important; animation: pulse 1.5s infinite; }
+    @keyframes pulse {
+        0% { box-shadow: 0 0 0 0px rgba(241, 196, 15, 0.7); }
+        70% { box-shadow: 0 0 0 20px rgba(241, 196, 15, 0); }
+        100% { box-shadow: 0 0 0 0px rgba(241, 196, 15, 0); }
+    }
+
+    /* Large touch targets for iPad */
+    button {
+        padding: 18px 28px;
+        font-size: 20px;
+        margin: 10px;
+        cursor: pointer;
+        border-radius: 12px;
+        border: 1px solid #ddd;
+        background: white;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        transition: transform 0.1s;
+    }
+    button:active { transform: scale(0.95); background: #f9f9f9; }
+
+    h1 { font-size: 2.2rem; }
+    h2 { font-size: 1.5rem; color: #555; }
+    canvas { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 1000; }
+
+    /* Small Phone adjustments */
+    @media (max-width: 480px) {
+        .grid { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .front { font-size: 1.2rem; }
+        .back { font-size: 2rem; }
+    }
+</style>
+</head>
+<body>
+
+<button id="homeBtn" onclick="goHome()">🏠 Home</button>
+<canvas id="confetti"></canvas>
+<div id="app" class="fade-in"></div>
+
+<script>
+const app=document.getElementById("app");
+let gradeLevel, round=0, firstPick, secondPick, correctAnswer, canClick=true;
+let spins=0, modifierActive=false, activeModType = "";
+const grades = ["K","1","2","3","4","5","6"];
+
+const MODIFIER_CHANCE = 0.25; 
+
+function goHome(){round=0;spins=0;fadeTo(start)}
+
+const canvas=document.getElementById("confetti");
+const ctx=canvas.getContext("2d");
+let pieces=[],colors=["#ff6b6b","#ffd93d","#6bcB77","#4d96ff","#b983ff","#ff9f1c"];
+function resizeCanvas(){canvas.width=innerWidth;canvas.height=innerHeight}
+addEventListener('resize',resizeCanvas);resizeCanvas();
+function startConfetti(){
+ pieces=Array.from({length:180},()=>({x:Math.random()*canvas.width,y:Math.random()*-canvas.height,size:Math.random()*8+4,speed:Math.random()*3+2,angle:Math.random()*360,color:colors[Math.floor(Math.random()*colors.length)]}));
+ requestAnimationFrame(updateConfetti);
+}
+function updateConfetti(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ pieces.forEach(p=>{p.y+=p.speed;p.angle+=2;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle*Math.PI/180);ctx.fillStyle=p.color;ctx.fillRect(-p.size/2,-p.size/2,p.size,p.size);ctx.restore();});
+ if(pieces.some(p=>p.y<canvas.height))requestAnimationFrame(updateConfetti);
+}
+
+function fadeTo(fn){app.className="fade-out";setTimeout(()=>{fn();app.className="fade-in"},300)}
+
+function start(){
+ app.innerHTML=`
+ <div style="padding: 20px;">
+     <h1>🧮 Math Match</h1>
+     <h2>Pick Your Grade</h2>
+     <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;">
+        ${grades.map(g=>`<button onclick="setGrade('${g}')">${g==="K"?"Kindergarten":"Grade "+g}</button>`).join("")}
+     </div>
+ </div>
+ `
+}
+
+function setGrade(g){
+ gradeLevel=g; round=0; spins=0;
+ nextRound();
+}
+
+function getProgressHtml() {
+    return `<div id="progress-container">
+        <div class="dot ${round >= 1 ? 'active' : ''}"></div>
+        <div class="dot ${round >= 2 ? 'active' : ''}"></div>
+        <div class="dot ${round >= 3 ? 'active' : ''}"></div>
+    </div>`;
+}
+
+function nextRound(){
+    if(round===3) {
+        spins++; 
+        return winScreen();
+    }
+    round++;
+    firstGrid();
+}
+
+function numberRange(){
+ switch(gradeLevel){
+  case "K": return [1,5,['+']];
+  case "1": return [1,15,['+','-']];
+  case "2": return [5,30,['+','-']];
+  case "3": return [10,60,['+','-','×']];
+  case "4": return [20,120,['+','-','×']];
+  case "5": return [50,200,['+','-','×','÷']];
+  case "6": return [100,500,['+','-','×','÷']];
+ }
+}
+
+function makeGrid(values, click, modIndex = -1){
+ return `<div class="grid">${values.map((v,i)=>`
+ <div class="card ${i === modIndex ? 'modifier-card' : ''}" onclick="${click}(${i})">
+   <div class="inner" id="card${i}">
+     <div class="front">${v}</div>
+     <div class="back">?</div>
+   </div>
+ </div>`).join("")}</div>`
+}
+
+let firstValues=[];
+let roundModifierTriggerIndex = -1;
+
+function firstGrid(){
+ canClick=true;
+ modifierActive = false; 
+ activeModType = "";
+ roundModifierTriggerIndex = -1;
+
+ if(round >= 2 && Math.random() < MODIFIER_CHANCE) {
+     roundModifierTriggerIndex = rand(0, 11);
+ }
+
+ const [min,max,ops]=numberRange();
+ firstValues=Array.from({length:12},()=>{
+  const op=ops[Math.floor(Math.random()*ops.length)];
+  if(op==='÷'){let d=rand(2,12);return `${d*rand(2,10)} ÷`;}
+  return `${rand(min,max)} ${op}`;
+ });
+
+ fadeTo(()=>app.innerHTML=`
+    ${getProgressHtml()}
+    <h2>Round ${round} of 3</h2>
+    <p>Pick your first card</p>
+    ${makeGrid(firstValues, "pickFirst", roundModifierTriggerIndex)}
+ `)
+}
+
+function pickFirst(i){
+ if(!canClick)return;
+ canClick=false; flip(i);
+ const [num,op]=firstValues[i].split(" ");
+ firstPick={num:parseInt(num), op};
+
+ if(i === roundModifierTriggerIndex) {
+    const mods=["remove","bonus","extra"];
+    const mod=mods[Math.floor(Math.random()*mods.length)];
+    setTimeout(()=>showModifier(mod, secondGrid), 700);
+ } else {
+    setTimeout(secondGrid, 700);
+ }
+}
+
+function showModifier(type, next){
+ let text="";
+ activeModType = type;
+ modifierActive = true;
+
+ if(type==="remove") text="✨ Power Up! <br>Two wrong answers will be removed!";
+ if(type==="bonus"){ text="🎁 Bonus! <br>You earned +1 Spin!"; spins++; }
+ if(type==="extra"){ text="🎯 Extra Question! <br>Answer it for +1 Spin!"; }
+
+ fadeTo(()=>app.innerHTML=`<div style="margin-top:100px; padding: 20px;"><h1>${text}</h1></div>`);
+ 
+ setTimeout(()=>{
+  if(type==="extra"){ extraQuestion(next); } 
+  else { next(); }
+ }, 2000);
+}
+
+function extraQuestion(next){
+ const a=rand(2,10), b=rand(2,10), ans=a*b;
+ fadeTo(()=> {
+    app.innerHTML=`<h2>Bonus Question</h2><h1>${a} × ${b}</h1><div id="extraOptions"></div>`;
+    let choices = new Set([ans]);
+    while(choices.size < 4) choices.add(ans + rand(-5, 10));
+    let choiceArr = Array.from(choices).sort(() => Math.random() - 0.5);
+
+    choiceArr.forEach(c => {
+        let btn = document.createElement("button");
+        btn.innerText = c;
+        btn.onclick = () => {
+            if(c === ans) { spins++; alert("Correct! +1 Spin"); next(); }
+            else { 
+                fadeTo(()=>app.innerHTML=`<div style="margin-top:100px"><h1>Better luck next time!</h1></div>`);
+                setTimeout(next, 1500);
+            }
+        };
+        document.getElementById("extraOptions").appendChild(btn);
+    });
+ });
+}
+
+let secondValues=[];
+function secondGrid(){
+ canClick=true;
+ const [min,max]=numberRange();
+ secondValues=Array.from({length:12},()=>{
+  if(firstPick.op==='÷'){
+      let d; 
+      do{d=rand(2,10)}while(firstPick.num % d !== 0 || d === 0);
+      return d;
+  }
+  if(firstPick.op==='-'){ return rand(min, Math.max(min, firstPick.num)); }
+  return rand(min,max);
+ });
+ fadeTo(()=>app.innerHTML=`${getProgressHtml()}<h2>Pick your second card</h2>${makeGrid(secondValues,"pickSecond")}`)
+}
+
+function pickSecond(i){
+ if(!canClick)return;
+ canClick=false; flip(i);
+ secondPick=secondValues[i];
+ setTimeout(showProblem, 700);
+}
+
+function showProblem(){
+ if(firstPick.op === '-' && secondPick > firstPick.num) {
+     let temp = firstPick.num;
+     firstPick.num = secondPick;
+     secondPick = temp;
+ }
+
+ correctAnswer=calculate(firstPick.num, secondPick, firstPick.op);
+ let choices=generateChoices(correctAnswer);
+
+ if(modifierActive && activeModType === "remove"){
+  let wrongOnes = choices.filter(c => c !== correctAnswer);
+  choices = [correctAnswer, wrongOnes[rand(0, wrongOnes.length-1)]];
+  choices.sort(() => Math.random() - 0.5);
+  modifierActive = false; 
+ }
+
+ fadeTo(()=>app.innerHTML=`
+ ${getProgressHtml()}
+ <h2>Solve</h2>
+ <h1 style="font-size: 4rem; margin: 20px 0;">${firstPick.num} ${firstPick.op === '×' ? '×' : (firstPick.op === '÷' ? '÷' : firstPick.op)} ${secondPick}</h1>
+ <div style="display: flex; flex-wrap: wrap; justify-content: center;">
+    ${choices.map(c=>`<button onclick="checkAnswer(${c})">${c}</button>`).join("")}
+ </div>`)
+}
+
+function checkAnswer(c){
+ if(c===correctAnswer) nextRound();
+ else tryAgainScreen();
+}
+
+function tryAgainScreen(){
+ let idx = grades.indexOf(gradeLevel);
+ if(idx > 0) gradeLevel = grades[idx - 1];
+ round = 0; 
+ spins = 0;
+
+ fadeTo(()=>app.innerHTML=`<div style="background:#ff4d4d;color:white;height:100vh;display:flex;flex-direction:column;justify-content:center;position:absolute;top:0;left:0;width:100%">
+ <h1 style="font-size: 4rem;">❌ Try Again!</h1>
+ </div>`);
+
+ setTimeout(nextRound, 1500);
+}
+
+function winScreen(){
+ fadeTo(()=>{app.innerHTML=`
+ <div style="padding-top: 50px;">
+     <h1>🎉 You Beat the Challenge! 🎉</h1>
+     <h2>Total Spins Earned: ${spins}</h2>
+     <p>(Includes +1 for completion)</p>
+     <button onclick="fadeTo(start)">Play Again</button>
+ </div>`; startConfetti()})
+}
+
+function flip(i){
+    const el = document.getElementById("card"+i);
+    if(el) el.classList.add("flipped");
+}
+
+function rand(min,max){return Math.floor(Math.random()*(max-min+1))+min}
+function calculate(a,b,op){
+    if(op==='+')return a+b;
+    if(op==='-')return a-b;
+    if(op==='×')return a*b;
+    if(op==='÷')return Math.floor(a/b);
+}
+
+function generateChoices(ans){
+ let s=new Set([ans]);
+ while(s.size<4) {
+     let nos = ans + rand(-10, 10);
+     if(nos >= 0 && nos !== ans) s.add(nos); 
+ }
+ return Array.from(s).sort(()=>Math.random()-0.5)
+}
+
+start();
+</script>
+</body>
+</html>
